@@ -1,37 +1,67 @@
-name: Build Kernel
+name: Build Android Kernel
 
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - master
+  workflow_dispatch: # 支援在 GitHub 網頁手動點擊觸發
+    inputs:
+      defconfig:
+        description: '目標裝置的 defconfig 名稱'
+        required: true
+        default: 'vendor/kona-perf_defconfig'
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
-
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Install Dependencies
+      - name: 1. 釋放 Runner 磁碟空間（避免編譯中途空間不足）
         run: |
-          sudo apt update
-          sudo apt install -y clang lld python2 llvm git make gcc flex bison bc libssl-dev ccache libncurses5-dev libncursesw5-dev libtinfo5 cmake python3
-      - name: Build Project
-        run: | 
-          git config --global user.email "you@example.com"
-          git config --global user.name "zeroXone-github"
-          git submodule add https://github.com/rsuntk/KernelSU.git
-          git add .
-          git commit -m "Adding KSU for NonGKI kernel"
-          chmod +x ./build.sh
-          ./build.sh all renoir
-      - name: Compress
-        run: tar -czvf build.tar.gz ../out/anykernel
-      - name: Upload Artifact
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
+          df -h
+
+      - name: 2. 安裝編譯基礎依賴套件
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git gnupg gperf \
+            libelf-dev libncurses5-dev libssl-dev libxml2 lzop pngcrush rsync schedtool \
+            squashfs-tools xsltproc zip zlib1g-dev python3 device-tree-compiler
+
+      - name: 3. 拉取內核原始碼
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 4. 下載 Clang 編譯工具鏈（以 Neutron Clang / AOSP Clang 為例）
+        run: |
+          mkdir -p clang
+          # 這裡示範下載開源預編譯 Clang，請依內核版本替換對應的 Clang 連結
+          wget -q https://github.com
+          tar -I zstd -xf neutron-clang-05012024.tar.zst -C clang
+
+      - name: 5. 開始編譯內核
+        run: |
+          export PATH="$PWD/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+
+          make O=out ARCH=arm64 ${{ github.event.inputs.defconfig }}
+          make -j$(nproc --all) O=out \
+            ARCH=arm64 \
+            CC=clang \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+
+      - name: 6. 打包 AnyKernel3（選用）
+        run: |
+          git clone --depth=1 https://github.com AnyKernel3
+          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/ || cp out/arch/arm64/boot/Image.gz AnyKernel3/ || cp out/arch/arm64/boot/Image AnyKernel3/
+          cd AnyKernel3
+          zip -r9 ../Kernel-Flashable.zip * -x .git README.md *placeholder
+
+      - name: 7. 上傳編譯產物 (Artifacts)
         uses: actions/upload-artifact@v4
         with:
-          name: build
-          path: build.tar.gz
-          
+          name: Android-Kernel-Output
+          path: |
+            Kernel-Flashable.zip
+            out/arch/arm64/boot/Image*
