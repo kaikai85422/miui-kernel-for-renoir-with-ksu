@@ -23,6 +23,7 @@ jobs:
           sudo apt-get install -y bc bison build-essential ccache curl flex git gnupg gperf \
             libelf-dev libncurses5-dev libssl-dev libxml2-dev lzop pngcrush rsync schedtool \
             squashfs-tools xsltproc zip zlib1g-dev python3 device-tree-compiler
+          sudo apt-get install -y zstd
 
       - name: 3. 拉取內核原始碼
         uses: actions/checkout@v4
@@ -30,11 +31,21 @@ jobs:
           fetch-depth: 1
 
       - name: 4. 下載 Clang 編譯工具鏈（以 Neutron Clang / AOSP Clang 為例）
+        
+      - name: 4. Download Neutron Clang
         run: |
           mkdir -p clang
-          # 這裡示範下載開源預編譯 Clang，請依內核版本替換對應的 Clang 連結
-          wget -q https://github.com
+
+          wget -O neutron-clang-05012024.tar.zst \
+            https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/05012024/neutron-clang-05012024.tar.zst
+
+          test -s neutron-clang-05012024.tar.zst
+
           tar -I zstd -xf neutron-clang-05012024.tar.zst -C clang
+
+          ls clang/bin/clang
+          clang/bin/clang --version
+
 
       - name: 5. 開始編譯內核
         run: |
@@ -53,7 +64,7 @@ jobs:
 
       - name: 6. 打包 AnyKernel3（選用）
         run: |
-          git clone --depth=1 https://github.com AnyKernel3
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
           cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/ || cp out/arch/arm64/boot/Image.gz AnyKernel3/ || cp out/arch/arm64/boot/Image AnyKernel3/
           cd AnyKernel3
           zip -r9 ../Kernel-Flashable.zip * -x .git README.md *placeholder
