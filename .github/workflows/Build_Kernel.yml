@@ -6,7 +6,7 @@ on:
       defconfig:
         description: '目標裝置的 defconfig 名稱'
         required: true
-        default: 'vendor/kona-perf_defconfig'
+        default: 'arch/arm64/configs/defconfig'
 
 jobs:
   build:
